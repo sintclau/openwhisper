@@ -26,10 +26,11 @@ struct OpenWhisperApp: App {
 
         MenuBarExtra {
             MenuBarContent()
+                .tint(Brand.color)
         } label: {
             MenuBarLabel()
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView()
