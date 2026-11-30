@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>OpenWhisper</string>
+    <key>CFBundleDisplayName</key><string>OpenWhisper</string>
+    <key>CFBundleIdentifier</key><string>ro.redevia.openwhisper</string>
+    <key>CFBundleExecutable</key><string>OpenWhisper</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAudioCaptureUsageDescription</key><string>OpenWhisper înregistrează sunetul aplicațiilor și al sistemului pentru transcriere locală.</string>
+    <key>NSScreenCaptureUsageDescription</key><string>OpenWhisper are nevoie de acces la înregistrarea ecranului doar pentru a capta sunetul aplicațiilor (nu salvează imaginea).</string>
+    <key>NSMicrophoneUsageDescription</key><string>OpenWhisper înregistrează vocea ta pentru transcriere locală.</string>
+</dict>
+</plist>
