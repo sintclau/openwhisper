@@ -109,6 +109,7 @@ struct MenuBarContent: View {
         }
         .padding(14)
         .frame(width: 340)
+        .background(Self.panelBackground)
         .onAppear {
             monitor.begin()
             let front = NSWorkspace.shared.frontmostApplication
@@ -116,6 +117,13 @@ struct MenuBarContent: View {
         }
         .onDisappear { monitor.end() }
     }
+
+    /// Near-white over the system material in light mode; the normal dark window colour in dark mode.
+    private static let panelBackground = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor.windowBackgroundColor.withAlphaComponent(0.6)
+            : NSColor.white.withAlphaComponent(0.82)
+    })
 
     // MARK: Parts
 
