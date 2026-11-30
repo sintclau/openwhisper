@@ -15,6 +15,7 @@ enum MainWindow {
 
     /// Brings the main window to the front, recreating it if it was closed.
     static func show(open: OpenWindowAction? = nil) {
+        setDockVisible(AppSettings.shared.dockMode != "never")
         NSApp.activate(ignoringOtherApps: true)
         if let window {
             if window.isMiniaturized { window.deminiaturize(nil) }
@@ -26,11 +27,38 @@ enum MainWindow {
         }
     }
 
+    /// Applies the Dock setting: always, never, or only while the main window or Settings is open.
     static func applyDockPolicy() {
-        let wanted: NSApplication.ActivationPolicy = AppSettings.shared.showInDock ? .regular : .accessory
+        switch AppSettings.shared.dockMode {
+        case "always": setDockVisible(true)
+        case "never": setDockVisible(false)
+        default: setDockVisible(hasOpenWindow)
+        }
+    }
+
+    /// Re-evaluates the Dock icon whenever a window opens or closes.
+    static func observeWindows() {
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                // After the close finishes, so the closing window no longer counts as visible.
+                DispatchQueue.main.async { MainActor.assumeIsolated { applyDockPolicy() } }
+            }
+        }
+    }
+
+    /// Main window or Settings on screen (not the menu-bar panel, overlays or captions).
+    private static var hasOpenWindow: Bool {
+        NSApp.windows.contains { w in
+            w.isVisible && !(w is NSPanel) && w.styleMask.contains(.titled) && !w.className.contains("MenuBarExtra")
+        }
+    }
+
+    private static func setDockVisible(_ visible: Bool) {
+        let wanted: NSApplication.ActivationPolicy = visible ? .regular : .accessory
         guard NSApp.activationPolicy() != wanted else { return }
         NSApp.setActivationPolicy(wanted)
-        if wanted == .regular { NSApp.activate(ignoringOtherApps: true) }
+        if visible { NSApp.activate(ignoringOtherApps: true) }
     }
 }
 

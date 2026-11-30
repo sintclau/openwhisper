@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             MainWindow.applyDockPolicy()
+            MainWindow.observeWindows()
             EngineStatus.shared.start()
         }
         // Warm up the Whisper model in the background so the first dictation is fast.

@@ -12,12 +12,16 @@ struct GeneralSettingsPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Arată în Dock", isOn: $settings.showInDock)
-                    .onChange(of: settings.showInDock) { MainWindow.applyDockPolicy() }
+                Picker("Iconiță în Dock", selection: $settings.dockMode) {
+                    Text("Doar cât e deschisă o fereastră").tag("whileOpen")
+                    Text("Mereu").tag("always")
+                    Text("Niciodată").tag("never")
+                }
+                .onChange(of: settings.dockMode) { MainWindow.applyDockPolicy() }
                 Toggle("Pornește la autentificare", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Dezactivat în Dock: aplicația rămâne doar în bara de meniu (fără Cmd+Tab).")
+                    Text("Fără iconiță în Dock, aplicația rămâne doar în bara de meniu și nu apare în Cmd+Tab.")
                     if SMAppService.mainApp.status == .requiresApproval {
                         Text("Aprobă OpenWhisper în Setări Sistem › General › Elemente de autentificare.")
                     }

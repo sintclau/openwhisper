@@ -96,7 +96,8 @@ final class AppSettings: ObservableObject {
     @AppStorage("speakerMatchThreshold") var speakerMatchThreshold = 0.65
 
     /// Show the app in the Dock and Cmd+Tab switcher (regular activation policy).
-    @AppStorage("showInDock") var showInDock = true
+    /// Dock icon: "whileOpen" (only while a window is open), "always" or "never".
+    @AppStorage("dockMode") var dockMode = "whileOpen"
 
     /// CoreAudio UID of the chosen input device; empty = system default.
     @AppStorage("inputDeviceUID") var inputDeviceUID = ""
