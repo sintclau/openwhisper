@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+/// OpenWhisper brand colours (the app icon's gradient).
+enum Brand {
+    static let light = Color(red: 0x5E / 255, green: 0x9B / 255, blue: 0xFF / 255)
+    static let dark = Color(red: 0x2F / 255, green: 0x6B / 255, blue: 0xF2 / 255)
+    /// Solid colour for tints (buttons, toggles, sliders, selection marks).
+    static let color = Color(red: 0x3F / 255, green: 0x7F / 255, blue: 0xF8 / 255)
+    static let gradient = LinearGradient(colors: [light, dark], startPoint: .top, endPoint: .bottom)
+    /// Left-to-right variant for wide shapes (level meters, progress).
+    static let horizontal = LinearGradient(colors: [light, dark], startPoint: .leading, endPoint: .trailing)
+}
+
 extension ShapeStyle where Self == Color {
     /// Subtle fill used by cards and tiles.
     static var cardFill: Color { Color(nsColor: .quaternarySystemFill) }
@@ -17,7 +28,7 @@ struct CardBackground: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .contentShape(shape)
-            .glassEffect(.regular.tint(highlighted ? Color.accentColor.opacity(0.12) : nil).interactive(interactive), in: shape)
+            .glassEffect(.regular.tint(highlighted ? Brand.color.opacity(0.12) : nil).interactive(interactive), in: shape)
     }
 }
 
@@ -46,7 +57,7 @@ struct AccentIconTile: View {
             .font(.system(size: size * 0.46, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .background(Brand.gradient, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
     }
 }
 

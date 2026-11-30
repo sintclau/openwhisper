@@ -109,7 +109,7 @@ private struct DictationOverlayView: View {
                 Circle().fill(.red).frame(width: 10, height: 10)
                 HStack(spacing: 3) {
                     ForEach(Array(model.levels.enumerated()), id: \.offset) { _, level in
-                        Capsule().fill(.white.opacity(0.9))
+                        Capsule().fill(Brand.gradient)
                             .frame(width: 3, height: 4 + CGFloat(level) * 22)
                     }
                 }

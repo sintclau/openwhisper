@@ -100,7 +100,7 @@ struct ModelsSettingsPane: View {
         let downloaded = model.isDownloaded
         return HStack(spacing: 10) {
             Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .foregroundStyle(active ? Brand.color : Color.secondary)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)

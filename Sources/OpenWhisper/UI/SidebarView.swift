@@ -14,7 +14,7 @@ struct SidebarView: View {
     @State private var newPersonName = ""
 
     private func icon(_ name: String) -> some View {
-        Image(systemName: name).foregroundStyle(Color.accentColor)
+        Image(systemName: name).foregroundStyle(Brand.gradient)
     }
 
     /// Sidebar row with a custom gray rounded selection (the system one is accent-blue).

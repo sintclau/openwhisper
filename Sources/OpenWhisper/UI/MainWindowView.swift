@@ -29,7 +29,7 @@ struct MainWindowView: View {
         } isTargeted: { dropTargeted = $0 }
         .overlay {
             if dropTargeted {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 3)
+                RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.color, lineWidth: 3)
                     .padding(6).allowsHitTesting(false)
             }
         }

@@ -93,11 +93,11 @@ private struct LanguageRow: View {
                     if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                if selected { Image(systemName: "checkmark").foregroundStyle(Brand.color) }
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? Color.accentColor.opacity(0.15) : .clear)
+            .background(hovering ? Brand.color.opacity(0.15) : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

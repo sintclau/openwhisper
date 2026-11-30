@@ -58,7 +58,7 @@ struct WatchedFoldersSettingsPane: View {
                 }
                 ForEach(watched.folders) { folder in
                     HStack {
-                        Image(systemName: "folder.fill").foregroundStyle(Color.accentColor)
+                        Image(systemName: "folder.fill").foregroundStyle(Brand.gradient)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(URL(fileURLWithPath: folder.path).lastPathComponent).lineLimit(1)
                             Text(folder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

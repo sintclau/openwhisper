@@ -21,7 +21,7 @@ struct ShortcutRecorder: View {
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.accentColor, lineWidth: recording ? 1.5 : 0))
+                        .strokeBorder(Brand.color, lineWidth: recording ? 1.5 : 0))
             }
             .buttonStyle(.plain)
             if shortcut != nil, !recording {

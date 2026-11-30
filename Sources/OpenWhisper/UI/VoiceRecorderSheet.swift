@@ -12,7 +12,7 @@ struct VoiceRecorderSheet: View {
                 .font(.system(size: 30))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .background((recorder.state == .recording ? Color.red : Color.accentColor).gradient, in: Circle())
+                .background(recorder.state == .recording ? AnyShapeStyle(Color.red.gradient) : AnyShapeStyle(Brand.gradient), in: Circle())
 
             if case .failed(let message) = recorder.state {
                 Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary)
@@ -57,7 +57,7 @@ struct LevelMeter: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.cardFill)
-                Capsule().fill(Color.accentColor.gradient)
+                Capsule().fill(Brand.horizontal)
                     .frame(width: max(8, geo.size.width * CGFloat(level)))
                     .animation(.easeOut(duration: 0.1), value: level)
             }

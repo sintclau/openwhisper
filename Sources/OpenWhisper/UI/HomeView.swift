@@ -48,7 +48,7 @@ struct ToolbarCapsuleLabel: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
-                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(Brand.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 0) {
                 Text(caption).font(.system(size: 10)).foregroundStyle(.secondary)
                 Text(valueTitle).font(.system(size: 13, weight: .medium)).lineLimit(1)
@@ -72,7 +72,7 @@ private struct ActionTile: View {
             VStack(alignment: .leading) {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Brand.gradient)
                 Spacer(minLength: 0)
                 Text(title).font(.headline).lineLimit(1)
             }

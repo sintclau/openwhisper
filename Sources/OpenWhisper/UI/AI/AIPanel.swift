@@ -170,7 +170,7 @@ private struct ChatTab: View {
                 if isUser { Text(text).textSelection(.enabled) } else { MarkdownText(text: text) { ai.seek(to: $0) } }
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(isUser ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quaternary), in: RoundedRectangle(cornerRadius: 10))
+            .background(isUser ? AnyShapeStyle(Brand.color.opacity(0.18)) : AnyShapeStyle(.quaternary), in: RoundedRectangle(cornerRadius: 10))
             .contextMenu { Button("Copiază") { copyToPasteboard(text) } }
             if !isUser { Spacer(minLength: 30) }
         }

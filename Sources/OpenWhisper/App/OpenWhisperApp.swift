@@ -19,6 +19,7 @@ struct OpenWhisperApp: App {
         Window("OpenWhisper", id: MainWindow.id) {
             MainWindowView()
                 .frame(minWidth: 940, minHeight: 600)
+                .tint(Brand.color)
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1180, height: 760)
@@ -32,6 +33,7 @@ struct OpenWhisperApp: App {
 
         Settings {
             SettingsView()
+                .tint(Brand.color)
         }
     }
 }

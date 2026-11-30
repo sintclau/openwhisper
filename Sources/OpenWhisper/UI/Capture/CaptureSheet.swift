@@ -17,7 +17,7 @@ struct CaptureSheet: View {
                 .font(.system(size: 28))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .background((recorder.state == .recording ? Color.red : Color.accentColor).gradient, in: Circle())
+                .background(recorder.state == .recording ? AnyShapeStyle(Color.red.gradient) : AnyShapeStyle(Brand.gradient), in: Circle())
             Text(isMeeting ? "Înregistrare ședință" : "Audio din aplicații").font(.title3.weight(.semibold))
 
             switch recorder.state {
