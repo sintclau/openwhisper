@@ -4,6 +4,9 @@
 <dict>
     <key>CFBundleName</key><string>OpenWhisper</string>
     <key>CFBundleDisplayName</key><string>OpenWhisper</string>
+    <key>CFBundleDevelopmentRegion</key><string>ro</string>
+    <key>CFBundleLocalizations</key><array><string>ro</string></array>
+    <key>CFBundleAllowMixedLocalizations</key><true/>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleIdentifier</key><string>ro.redevia.openwhisper</string>
     <key>CFBundleExecutable</key><string>OpenWhisper</string>
