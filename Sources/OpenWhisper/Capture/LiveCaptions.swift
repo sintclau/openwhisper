@@ -14,6 +14,15 @@ final class CaptionSettings: ObservableObject {
     /// Language choice (see `Languages`), or `sameAsDictation`.
     @AppStorage("captionLanguage") var language = CaptionSettings.sameAsDictation
     static let sameAsDictation = "dictation"
+    /// Target language (English name, as the LLM is prompted) for live translation; empty = off.
+    @AppStorage("captionTranslateTo") var translateTo = ""
+    /// With translation on, also show the original line above it.
+    @AppStorage("captionShowOriginal") var showOriginal = true
+
+    static let translationLanguages: [(label: String, model: String)] = [
+        ("Română", "Romanian"), ("English", "English"), ("Deutsch", "German"), ("Français", "French"),
+        ("Español", "Spanish"), ("Italiano", "Italian"), ("Magyar", "Hungarian"),
+    ]
 }
 
 /// Rolling 16 kHz buffer holding the audio since the last committed caption.
@@ -39,6 +48,10 @@ final class LiveCaptionController: ObservableObject {
     @Published private(set) var committed: [String] = []
     @Published private(set) var partial = ""
     @Published private(set) var status: String?
+    /// Translations of committed lines (keyed by the original text) when live translation is on.
+    @Published private(set) var translations: [String: String] = [:]
+    /// Last queued translation: lines are translated one after another, in order.
+    private var translationChain: Task<Void, Never>?
 
     private let mic = MicCapture()
     private let system = SystemAudioCapture()
@@ -64,6 +77,9 @@ final class LiveCaptionController: ObservableObject {
         generation += 1
         let myGeneration = generation
         committed = []; partial = ""; status = "Se pornește…"
+        translations = [:]; translationChain = nil
+        // The LLM server takes a few seconds to start: warm it up together with the audio.
+        if !CaptionSettings.shared.translateTo.isEmpty { MLXServer.shared.ensureRunning(force: true) }
         buffer.clear(); session.clear(); sessionText = []; sessionStart = Date()
         panel.show(controller: self)
         do {
@@ -208,8 +224,33 @@ final class LiveCaptionController: ObservableObject {
         guard !text.isEmpty else { return }
         committed.append(text)
         sessionText.append(text)
+        translate(text)
         if committed.count > 3 { committed.removeFirst(committed.count - 3) }
         partial = ""
+    }
+
+    /// Queues a committed line for translation by the local LLM (no-op when translation is off).
+    private func translate(_ text: String) {
+        let target = CaptionSettings.shared.translateTo
+        guard !target.isEmpty else { return }
+        let previous = translationChain
+        let myGeneration = generation
+        translationChain = Task { [weak self] in
+            await previous?.value
+            let messages: [LLMMessage] = [
+                .system("""
+                You translate live captions into \(target). Reply with the translation only: no quotes, notes or explanations. \
+                Keep names as they are. If the text is already in \(target), return it unchanged.
+                """),
+                .user(text),
+            ]
+            guard let result = try? await LLMClient.complete(messages, temperature: 0, maxTokens: 300),
+                  !result.isEmpty else { return }
+            await MainActor.run {
+                guard let self, self.generation == myGeneration else { return }
+                self.translations[text] = result
+            }
+        }
     }
 
     struct TranscriptionSegmentLite { var start: Double; var text: String }
@@ -282,10 +323,29 @@ private struct CaptionView: View {
     @ObservedObject private var settings = CaptionSettings.shared
     @State private var hovering = false
 
-    private var lines: [String] {
-        var out = controller.committed.suffix(settings.instant && !controller.partial.isEmpty ? 2 : 3).map { $0 }
-        if settings.instant, !controller.partial.isEmpty { out.append(controller.partial) }
-        return out.map { settings.uppercase ? $0.uppercased() : $0 }
+    private struct Line: Equatable {
+        var text: String
+        /// Small original shown above a translation.
+        var original: String?
+        /// Still settling, or waiting for its translation.
+        var pending = false
+    }
+
+    private var translating: Bool { !settings.translateTo.isEmpty }
+
+    private var lines: [Line] {
+        // Translated lines take two rows when the original is shown, so keep fewer of them.
+        let keep = translating && settings.showOriginal ? 2 : 3
+        var out: [Line] = controller.committed.suffix(settings.instant && !controller.partial.isEmpty ? keep - 1 : keep).map { text in
+            guard translating else { return Line(text: text) }
+            if let t = controller.translations[text] { return Line(text: t, original: settings.showOriginal ? text : nil) }
+            return Line(text: text, pending: true)
+        }
+        if settings.instant, !controller.partial.isEmpty { out.append(Line(text: controller.partial, pending: translating)) }
+        return out.map { l in
+            guard settings.uppercase else { return l }
+            return Line(text: l.text.uppercased(), original: l.original?.uppercased(), pending: l.pending)
+        }
     }
 
     var body: some View {
@@ -298,7 +358,16 @@ private struct CaptionView: View {
                     Text("Ascult…").foregroundStyle(.white.opacity(0.4))
                 } else {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                        Text(line).opacity(i == lines.count - 1 ? 1 : 0.65)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let original = line.original {
+                                Text(original)
+                                    .font(.system(size: max(12, settings.fontSize * 0.5), weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.6))
+                            }
+                            // Untranslated text stays dimmed until its translation arrives.
+                            Text(line.text).opacity(line.pending ? 0.55 : 1)
+                        }
+                        .opacity(i == lines.count - 1 ? 1 : 0.65)
                     }
                 }
             }

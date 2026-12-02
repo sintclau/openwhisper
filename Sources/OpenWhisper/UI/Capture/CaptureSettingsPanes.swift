@@ -19,6 +19,19 @@ struct LiveCaptionsSettingsPane: View {
             } footer: {
                 Text("Afișarea instantanee arată imediat textul încă nefinalizat; altfel apar doar frazele încheiate. Sunetul de sistem cere permisiunea Înregistrare ecran și audio.")
             }
+            Section {
+                Picker("Tradu în", selection: $settings.translateTo) {
+                    Text("Fără traducere").tag("")
+                    Divider()
+                    ForEach(CaptionSettings.translationLanguages, id: \.model) { Text($0.label).tag($0.model) }
+                }
+                Toggle("Arată și textul original", isOn: $settings.showOriginal)
+                    .disabled(settings.translateTo.isEmpty)
+            } header: {
+                Text("Traducere live")
+            } footer: {
+                Text("Fiecare frază încheiată e tradusă de modelul LLM local (Setări › Dictare), cu o întârziere de 1–3 secunde. Până sosește traducerea, fraza apare estompată în limba originală.")
+            }
             Section("Aspect") {
                 LabeledContent("Mărime text") {
                     HStack {
