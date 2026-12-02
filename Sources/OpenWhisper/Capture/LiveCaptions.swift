@@ -45,6 +45,7 @@ final class LiveCaptionController: ObservableObject {
     static let shared = LiveCaptionController()
 
     @Published private(set) var isRunning = false
+    /// Every settled line of the session (the panel scrolls through them).
     @Published private(set) var committed: [String] = []
     @Published private(set) var partial = ""
     @Published private(set) var status: String?
@@ -52,14 +53,15 @@ final class LiveCaptionController: ObservableObject {
     @Published private(set) var translations: [String: String] = [:]
     /// Last queued translation: lines are translated one after another, in order.
     private var translationChain: Task<Void, Never>?
+    /// Translation of the line still being spoken (`source` is the text it was made from).
+    @Published private(set) var partialTranslation: (source: String, text: String)?
+    private var partialTask: Task<Void, Never>?
 
     private let mic = MicCapture()
     private let system = SystemAudioCapture()
     private let buffer = CaptionBuffer()
     /// Whole session audio, offered for saving as a transcript when captions stop.
     private let session = CaptionBuffer()
-    /// Every committed caption of the session (`committed` keeps only the last few).
-    private var sessionText: [String] = []
     private var sessionStart = Date()
     private var loop: Task<Void, Never>?
     /// Bumped on every stop so a start() still awaiting permissions/stream setup knows it was cancelled.
@@ -80,7 +82,8 @@ final class LiveCaptionController: ObservableObject {
         translations = [:]; translationChain = nil
         // The LLM server takes a few seconds to start: warm it up together with the audio.
         if !CaptionSettings.shared.translateTo.isEmpty { MLXServer.shared.ensureRunning(force: true) }
-        buffer.clear(); session.clear(); sessionText = []; sessionStart = Date()
+        buffer.clear(); session.clear(); sessionStart = Date()
+        partialTranslation = nil; partialTask?.cancel(); partialTask = nil
         panel.show(controller: self)
         do {
             if CaptionSettings.shared.source == "system" {
@@ -114,6 +117,7 @@ final class LiveCaptionController: ObservableObject {
 
     func stop() {
         generation += 1
+        partialTask?.cancel(); partialTask = nil
         loop?.cancel(); loop = nil
         mic.stop()
         Task { await system.stop() }
@@ -138,8 +142,7 @@ final class LiveCaptionController: ObservableObject {
     /// Asks whether to keep the session; yes = the audio goes through the normal import (speakers, word timings).
     private func offerSave() {
         let samples = session.take()
-        let captions = sessionText
-        sessionText = []
+        let captions = committed
         let seconds = Double(samples.count) / Double(Self.rate)
         guard seconds >= 3, !captions.isEmpty || Self.rms(samples) > 0.003 else { return }
 
@@ -180,27 +183,23 @@ final class LiveCaptionController: ObservableObject {
         }
         status = nil
         let rate = Self.rate
-        var quietTicks = 0
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 800_000_000)
             let samples = buffer.snapshot()
             guard samples.count >= rate * 3 / 2 else { continue }
 
-            // Silence: don't feed Whisper (it hallucinates), keep a short lead-in, clear old captions after a while.
+            // Silence: don't feed Whisper (it hallucinates), keep a short lead-in.
             if Self.rms(samples.suffix(rate * 2)) < 0.003 {
                 buffer.keepLast(rate)
-                partial = ""
-                quietTicks += 1
-                if quietTicks > 8, !committed.isEmpty { committed = [] }
+                if !partial.isEmpty { commit(partial) }
                 continue
             }
-            quietTicks = 0
 
             let segments: [TranscriptionSegmentLite]
             do { segments = try await Self.transcribe(samples, selection: AppSettings.shared.captionSelection) } catch { continue }
             guard !Task.isCancelled else { return }
             let text = Self.join(segments)
-            let tailQuiet = Self.rms(samples.suffix(rate)) < 0.003
+            let tailQuiet = Self.rms(samples.suffix(rate * 6 / 10)) < 0.003
             let seconds = Double(samples.count) / Double(rate)
 
             if text.isEmpty {
@@ -210,12 +209,15 @@ final class LiveCaptionController: ObservableObject {
                 commit(text); buffer.drop(samples.count)
             } else if seconds > 15 {
                 commit(text); buffer.drop(samples.count)
-            } else if seconds > 10, segments.count >= 2, let last = segments.last {
+            } else if seconds > 3, segments.count >= 2, let last = segments.last {
+                // Whisper split off a finished sentence: settle it now instead of waiting for a pause.
                 commit(Self.join(segments.dropLast()))
                 buffer.drop(Int(last.start * Double(rate)))
                 partial = last.text
+                translatePartial()
             } else {
                 partial = text
+                translatePartial()
             }
         }
     }
@@ -223,10 +225,41 @@ final class LiveCaptionController: ObservableObject {
     private func commit(_ text: String) {
         guard !text.isEmpty else { return }
         committed.append(text)
-        sessionText.append(text)
-        translate(text)
-        if committed.count > 3 { committed.removeFirst(committed.count - 3) }
+        // The in-progress translation was made from exactly this text: reuse it at once.
+        if let p = partialTranslation, p.source == text { translations[text] = p.text }
+        else { translate(text) }
+        partialTranslation = nil
         partial = ""
+    }
+
+    private static func translationPrompt(_ target: String) -> LLMMessage {
+        .system("""
+        You translate live captions into \(target). Reply with the translation only: no quotes, notes or explanations. \
+        Keep names as they are. If the text is already in \(target), return it unchanged. The text may end mid-sentence: \
+        translate what is there without completing it.
+        """)
+    }
+
+    /// Translates the line still being spoken; one request at a time, always for the newest text.
+    private func translatePartial() {
+        let target = CaptionSettings.shared.translateTo
+        guard !target.isEmpty, partialTask == nil, !partial.isEmpty, partialTranslation?.source != partial else { return }
+        let source = partial
+        let myGeneration = generation
+        partialTask = Task { [weak self] in
+            let result = try? await LLMClient.complete([Self.translationPrompt(target), .user(source)], temperature: 0, maxTokens: 300)
+            await MainActor.run {
+                guard let self, self.generation == myGeneration else { return }
+                self.partialTask = nil
+                guard let result, !result.isEmpty else { return }
+                if self.committed.last == source, self.translations[source] == nil {
+                    self.translations[source] = result
+                } else if !self.partial.isEmpty {
+                    self.partialTranslation = (source, result)
+                    self.translatePartial()  // the text moved on meanwhile
+                }
+            }
+        }
     }
 
     /// Queues a committed line for translation by the local LLM (no-op when translation is off).
@@ -237,13 +270,8 @@ final class LiveCaptionController: ObservableObject {
         let myGeneration = generation
         translationChain = Task { [weak self] in
             await previous?.value
-            let messages: [LLMMessage] = [
-                .system("""
-                You translate live captions into \(target). Reply with the translation only: no quotes, notes or explanations. \
-                Keep names as they are. If the text is already in \(target), return it unchanged.
-                """),
-                .user(text),
-            ]
+            if await MainActor.run(body: { self?.translations[text] != nil }) { return }
+            let messages: [LLMMessage] = [Self.translationPrompt(target), .user(text)]
             guard let result = try? await LLMClient.complete(messages, temperature: 0, maxTokens: 300),
                   !result.isEmpty else { return }
             await MainActor.run {
@@ -322,8 +350,12 @@ private struct CaptionView: View {
     @ObservedObject var controller: LiveCaptionController
     @ObservedObject private var settings = CaptionSettings.shared
     @State private var hovering = false
+    @State private var position = ScrollPosition(edge: .bottom)
+    /// Follows new lines while true; scrolling up to read stops it until the user returns to the bottom.
+    @State private var following = true
 
-    private struct Line: Equatable {
+    private struct Line: Equatable, Identifiable {
+        var id: Int
         var text: String
         /// Small original shown above a translation.
         var original: String?
@@ -334,49 +366,45 @@ private struct CaptionView: View {
     private var translating: Bool { !settings.translateTo.isEmpty }
 
     private var lines: [Line] {
-        // Translated lines take two rows when the original is shown, so keep fewer of them.
-        let keep = translating && settings.showOriginal ? 2 : 3
-        var out: [Line] = controller.committed.suffix(settings.instant && !controller.partial.isEmpty ? keep - 1 : keep).map { text in
-            guard translating else { return Line(text: text) }
-            if let t = controller.translations[text] { return Line(text: t, original: settings.showOriginal ? text : nil) }
-            return Line(text: text, pending: true)
+        var out: [Line] = controller.committed.enumerated().map { i, text in
+            guard translating else { return Line(id: i, text: text) }
+            if let t = controller.translations[text] { return Line(id: i, text: t, original: settings.showOriginal ? text : nil) }
+            return Line(id: i, text: text, pending: true)
         }
-        if settings.instant, !controller.partial.isEmpty { out.append(Line(text: controller.partial, pending: translating)) }
+        if settings.instant, !controller.partial.isEmpty {
+            var line = Line(id: out.count, text: controller.partial, pending: translating)
+            if translating, let p = controller.partialTranslation {
+                // The newest translation of the line being spoken; it catches up as the text grows.
+                line = Line(id: out.count, text: p.text, original: settings.showOriginal ? controller.partial : nil,
+                            pending: p.source != controller.partial)
+            }
+            out.append(line)
+        }
         return out.map { l in
             guard settings.uppercase else { return l }
-            return Line(text: l.text.uppercased(), original: l.original?.uppercased(), pending: l.pending)
+            return Line(id: l.id, text: l.text.uppercased(), original: l.original?.uppercased(), pending: l.pending)
         }
     }
 
     var body: some View {
+        let lines = lines
         ZStack(alignment: .topTrailing) {
-            VStack(alignment: .leading, spacing: 6) {
-                Spacer(minLength: 0)
+            Group {
                 if let status = controller.status {
                     Text(status).foregroundStyle(.white.opacity(0.7))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(.horizontal, 22).padding(.vertical, 16)
                 } else if lines.isEmpty {
                     Text("Ascult…").foregroundStyle(.white.opacity(0.4))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(.horizontal, 22).padding(.vertical, 16)
                 } else {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let original = line.original {
-                                Text(original)
-                                    .font(.system(size: max(12, settings.fontSize * 0.5), weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.6))
-                            }
-                            // Untranslated text stays dimmed until its translation arrives.
-                            Text(line.text).opacity(line.pending ? 0.55 : 1)
-                        }
-                        .opacity(i == lines.count - 1 ? 1 : 0.65)
-                    }
+                    history(lines)
                 }
             }
             .font(.system(size: settings.fontSize, weight: .semibold))
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.5), radius: 2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .padding(.horizontal, 22).padding(.vertical, 16)
-            .animation(.easeOut(duration: 0.15), value: lines)
 
             if hovering {
                 Button { controller.stop() } label: {
@@ -388,5 +416,53 @@ private struct CaptionView: View {
         .glassEffect(.regular.tint(.black.opacity(settings.backgroundOpacity)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .environment(\.colorScheme, .dark)
         .onHover { hovering = $0 }
+    }
+
+    private func history(_ lines: [Line]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(lines) { line in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let original = line.original {
+                            Text(original)
+                                .font(.system(size: max(12, settings.fontSize * 0.5), weight: .medium))
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
+                        // Untranslated text stays dimmed until its translation arrives.
+                        Text(line.text).opacity(line.pending ? 0.55 : 1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Older lines fade a little so the newest one stands out.
+                    .opacity(line.id >= lines.count - 2 ? 1 : 0.6)
+                }
+            }
+            .padding(.horizontal, 22).padding(.vertical, 16)
+        }
+        .scrollIndicators(.automatic)
+        .scrollPosition($position)
+        .defaultScrollAnchor(.bottom)
+        .onScrollGeometryChange(for: Bool.self) { g in
+            g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 24
+        } action: { _, atBottom in
+            following = atBottom
+        }
+        .onChange(of: lines) {
+            if following { withAnimation(.easeOut(duration: 0.15)) { position.scrollTo(edge: .bottom) } }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !following {
+                Button {
+                    following = true
+                    withAnimation { position.scrollTo(edge: .bottom) }
+                } label: {
+                    Label("Live", systemImage: "arrow.down").font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(Brand.color.opacity(0.6)).interactive(), in: Capsule())
+                .padding(12)
+                .help("Revino la textul în timp real")
+            }
+        }
     }
 }
