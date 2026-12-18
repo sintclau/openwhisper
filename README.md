@@ -71,7 +71,7 @@ The models are downloaded the first time they are needed: about 1.6 GB for Whisp
 | Accessibility | Automatic paste and the Right Option hotkey |
 | Screen & System Audio Recording | App audio, meetings, live captions from system audio |
 
-The app is signed ad hoc, so macOS may ask for the permissions again after a rebuild.
+The build script signs with your Apple Development certificate when one is installed, so permissions survive rebuilds. Without one it signs ad hoc, and macOS asks for the permissions again after every rebuild.
 
 # Command line ⌨️
 

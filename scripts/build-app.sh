@@ -22,7 +22,15 @@ if ls "$BIN"/*.framework >/dev/null 2>&1; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/OpenWhisper" 2>/dev/null || true
 fi
 
-codesign --force --deep --sign - --entitlements Resources/OpenWhisper.entitlements "$APP"
+# A real signing identity keeps the code requirement stable across rebuilds, so macOS privacy
+# permissions (microphone, accessibility, screen & system audio) survive them. Ad-hoc signing
+# ties them to the binary's hash instead, and every rebuild silently invalidates them.
+IDENTITY="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -E '"(Apple Development|Developer ID Application)' | awk '{print $2}')}"
+if [ -z "$IDENTITY" ]; then
+  IDENTITY="-"
+  echo "warning: no signing certificate found, signing ad hoc (permissions reset on every rebuild)"
+fi
+codesign --force --deep --sign "$IDENTITY" --entitlements Resources/OpenWhisper.entitlements "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
