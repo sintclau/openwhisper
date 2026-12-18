@@ -127,8 +127,10 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     static func availableApps() async throws -> [CaptureApp] {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         let own = Bundle.main.bundleIdentifier
-        let running = Dictionary(uniqueKeysWithValues: NSWorkspace.shared.runningApplications
-            .compactMap { app in app.bundleIdentifier.map { ($0, app) } })
+        // Several processes can share a bundle id (e.g. two instances of an app); keep the one with a Dock icon.
+        let running = Dictionary(NSWorkspace.shared.runningApplications
+            .compactMap { app in app.bundleIdentifier.map { ($0, app) } },
+            uniquingKeysWith: { a, b in a.activationPolicy == .regular ? a : b })
         var seen = Set<String>()
         return content.applications.compactMap { app -> CaptureApp? in
             guard !app.bundleIdentifier.isEmpty, app.bundleIdentifier != own, seen.insert(app.bundleIdentifier).inserted,
